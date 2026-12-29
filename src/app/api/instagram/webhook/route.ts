@@ -106,6 +106,27 @@ async function sendInstagramPrivateReply(
   return { ok: response.ok, sentText };
 }
 
+async function resolveMediaPermalink(mediaId: string): Promise<string | undefined> {
+  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  if (!accessToken || !mediaId) return undefined;
+  try {
+    const res = await fetch(
+      `https://graph.instagram.com/v21.0/${encodeURIComponent(mediaId)}?fields=id,permalink`,
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" }
+    );
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { permalink?: string };
+    return data.permalink;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractShortcode(urlOrId: string): string | null {
+  const match = urlOrId.match(/instagram\.com\/(?:p|reel|reels)\/([A-Za-z0-9_-]+)/i);
+  return match ? match[1] : null;
+}
+
 /** Receives Instagram comment webhook events and dispatches automatic DMs. */
 export async function POST(request: Request) {
   try {
@@ -123,7 +144,14 @@ export async function POST(request: Request) {
         const username = change.value?.from?.username ?? "visitante";
         if (!commentId || !commentText) continue;
 
-        const matched = findMatchingRule(updatedState.rules, commentText, mediaId);
+        let matched = findMatchingRule(updatedState.rules, commentText, mediaId);
+        if (!matched && mediaId) {
+          const permalink = await resolveMediaPermalink(mediaId);
+          const shortcode = permalink ? extractShortcode(permalink) : null;
+          if (shortcode) {
+            matched = findMatchingRule(updatedState.rules, commentText, shortcode);
+          }
+        }
         if (!matched) continue;
 
         const { ok, sentText } = await sendInstagramPrivateReply(
