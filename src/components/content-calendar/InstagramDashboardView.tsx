@@ -47,6 +47,9 @@ export function InstagramDashboardView() {
 
   useEffect(() => {
     setState(loadInstagramState());
+    if (process.env.NODE_ENV !== "test") {
+      void handleSyncApi(true);
+    }
   }, []);
 
   function updateAndSave(patch: Partial<InstagramDashboardState>) {
@@ -66,28 +69,43 @@ export function InstagramDashboardView() {
     [state.posts]
   );
 
-  async function handleSyncApi() {
+  async function handleSyncApi(silent = false) {
     setIsSyncing(true);
-    setSyncMessage(null);
+    if (!silent) setSyncMessage(null);
     try {
-      const res = await fetch("/api/instagram/insights");
+      const res = await fetch("/api/instagram/insights", { cache: "no-store" });
       const data = (await res.json()) as {
         configured?: boolean;
         followers?: number;
+        posts?: InstagramPostMetric[];
         error?: string;
       };
       if (!res.ok) {
-        setSyncMessage(
-          data.error ?? "API não configurada ainda. Use os campos manuais enquanto não ativa."
-        );
+        if (!silent) {
+          setSyncMessage(
+            data.error ?? "API não configurada ainda. Use os campos manuais enquanto não ativa."
+          );
+        }
         return;
       }
-      if (typeof data.followers === "number") {
-        updateAndSave({ followers: data.followers });
+      const current = loadInstagramState();
+      const patch: Partial<InstagramDashboardState> = {};
+      if (typeof data.followers === "number" && data.followers > 0) {
+        patch.followers = data.followers;
+      }
+      if (Array.isArray(data.posts) && data.posts.length > 0) {
+        patch.posts = data.posts;
+      }
+      const next: InstagramDashboardState = { ...current, ...patch };
+      setState(next);
+      saveInstagramState(next);
+      if (!silent) {
         setSyncMessage("Dados atualizados via Instagram Graph API.");
       }
     } catch {
-      setSyncMessage("Erro ao consultar a rota /api/instagram/insights.");
+      if (!silent) {
+        setSyncMessage("Erro ao consultar a rota /api/instagram/insights.");
+      }
     } finally {
       setIsSyncing(false);
     }
@@ -137,7 +155,7 @@ export function InstagramDashboardView() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleSyncApi}
+            onClick={() => void handleSyncApi(false)}
             disabled={isSyncing}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#141923] px-3 py-2 text-xs font-medium text-white hover:bg-[#2455ff] disabled:opacity-50"
           >
