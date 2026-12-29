@@ -18,6 +18,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/instagram/webhook") ||
     pathname.startsWith("/pwa-icon") ||
     pathname === "/login" ||
+    pathname === "/privacidade" ||
     pathname === "/icon.svg" ||
     pathname === "/apple-icon" ||
     pathname === "/manifest.webmanifest" ||
