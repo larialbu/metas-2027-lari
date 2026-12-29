@@ -10,6 +10,8 @@ export interface DmAutomationRule {
   keywords: string[];
   postScope: "all" | "specific";
   postUrlOrId: string;
+  postCaption?: string;
+  postThumbnailUrl?: string;
   dmMessage: string;
   buttonLabel: string;
   buttonUrl: string;
@@ -27,6 +29,8 @@ export interface DmAutomationRuleInput {
   keywords: string[];
   postScope: "all" | "specific";
   postUrlOrId: string;
+  postCaption?: string;
+  postThumbnailUrl?: string;
   dmMessage: string;
   buttonLabel: string;
   buttonUrl: string;

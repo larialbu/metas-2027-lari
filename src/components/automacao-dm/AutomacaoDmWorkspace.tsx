@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Check,
   Copy,
+  Film,
   Inbox,
   Link2,
   MessageSquareText,
@@ -11,6 +12,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Trash2,
@@ -18,6 +20,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import type { InstagramMediaItem } from "@/app/api/instagram/media/route";
 import type { AreaMeta2027 } from "@/config/areas";
 import {
   deleteDmRule,
@@ -94,6 +97,12 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
   const [simFeedback, setSimFeedback] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
 
+  // Instagram media picker state
+  const [igMedia, setIgMedia] = useState<InstagramMediaItem[]>([]);
+  const [isLoadingMedia, setIsLoadingMedia] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [showMediaPicker, setShowMediaPicker] = useState(false);
+
   useEffect(() => {
     const loaded = loadAutomacaoDmState();
     setState(loaded);
@@ -155,12 +164,37 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
       ? `${window.location.origin}/api/instagram/webhook`
       : "https://metas-2027-lari.vercel.app/api/instagram/webhook";
 
+  async function loadInstagramMedia() {
+    if (process.env.NODE_ENV === "test") return;
+    setIsLoadingMedia(true);
+    setMediaError(null);
+    try {
+      const res = await fetch("/api/instagram/media", { cache: "no-store" });
+      const data = (await res.json()) as {
+        items?: InstagramMediaItem[];
+        error?: string;
+      };
+      if (Array.isArray(data.items)) {
+        setIgMedia(data.items);
+      }
+      if (data.error) {
+        setMediaError(data.error);
+      }
+    } catch {
+      setMediaError("Não foi possível carregar os posts do Instagram.");
+    } finally {
+      setIsLoadingMedia(false);
+    }
+  }
+
   function openNewModal() {
     setEditingRuleId(undefined);
     setFormState(EMPTY_FORM);
     setKeywordsText("link, recursos, eu quero");
     setFormError(null);
+    setShowMediaPicker(false);
     setIsModalOpen(true);
+    void loadInstagramMedia();
   }
 
   function openEditModal(rule: DmAutomationRule) {
@@ -172,6 +206,8 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
       keywords: rule.keywords,
       postScope: rule.postScope,
       postUrlOrId: rule.postUrlOrId,
+      postCaption: rule.postCaption,
+      postThumbnailUrl: rule.postThumbnailUrl,
       dmMessage: rule.dmMessage,
       buttonLabel: rule.buttonLabel,
       buttonUrl: rule.buttonUrl,
@@ -179,7 +215,9 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
     });
     setKeywordsText(rule.keywords.join(", "));
     setFormError(null);
+    setShowMediaPicker(false);
     setIsModalOpen(true);
+    void loadInstagramMedia();
   }
 
   function handleSaveRule(event: FormEvent<HTMLFormElement>) {
@@ -783,7 +821,7 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
               </button>
             </div>
 
-            <form onSubmit={handleSaveRule} className="space-y-4">
+            <form onSubmit={handleSaveRule} className="space-y-5">
               <div>
                 <label htmlFor="dm-name" className="block text-xs font-medium text-[#141923]">
                   Nome da automação
@@ -799,16 +837,16 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="dm-trigger"
-                    className="block text-xs font-medium text-[#141923]"
-                  >
-                    Gatilho
-                  </label>
+              {/* Etapa 1: Quando alguém comenta sobre */}
+              <div className="space-y-3 rounded-2xl border border-[#e4dfd4] bg-[#faf8f4] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[#141923]">
+                    <span className="mr-1.5 font-mono text-[#2455ff]">Etapa 1</span>
+                    Quando alguém comenta sobre
+                  </p>
                   <select
                     id="dm-trigger"
+                    aria-label="Gatilho"
                     value={formState.triggerType}
                     onChange={(e) =>
                       setFormState({
@@ -816,22 +854,182 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
                         triggerType: e.target.value as DmTriggerType,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                    className="rounded-full border border-[#e4dfd4] bg-white px-2.5 py-1 text-[11px] font-medium text-[#141923] focus:border-[#2455ff] focus:outline-none"
                   >
-                    <option value="comment_post_reel">Comentário em Post ou Reel</option>
-                    <option value="story_reply">Resposta em Story</option>
+                    <option value="comment_post_reel">Post ou Reel</option>
+                    <option value="story_reply">Story</option>
                   </select>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="dm-match-mode"
-                    className="block text-xs font-medium text-[#141923]"
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormState({ ...formState, postScope: "specific" });
+                      setShowMediaPicker(true);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      formState.postScope === "specific"
+                        ? "bg-[#141923] text-white"
+                        : "border border-[#e4dfd4] bg-white text-[#525a69] hover:text-[#141923]"
+                    }`}
                   >
-                    Condição
-                  </label>
+                    Um Post ou Reel específico
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormState({ ...formState, postScope: "all" });
+                      setShowMediaPicker(false);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      formState.postScope === "all"
+                        ? "bg-[#141923] text-white"
+                        : "border border-[#e4dfd4] bg-white text-[#525a69] hover:text-[#141923]"
+                    }`}
+                  >
+                    Qualquer Post ou Reel
+                  </button>
+                </div>
+
+                {formState.postScope === "specific" ? (
+                  <div className="space-y-2.5">
+                    {formState.postUrlOrId ? (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2455ff]/30 bg-white p-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {formState.postThumbnailUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={formState.postThumbnailUrl}
+                              alt=""
+                              className="h-11 w-11 shrink-0 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#f2efe8] text-[#525a69]">
+                              <Film className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-[#141923]">
+                              {formState.postCaption || "Publicação selecionada"}
+                            </p>
+                            <p className="truncate font-mono text-[10px] text-[#78808f]">
+                              ID: {formState.postUrlOrId}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowMediaPicker((prev) => !prev)}
+                          className="shrink-0 rounded-full border border-[#e4dfd4] bg-[#faf8f4] px-3 py-1 text-[11px] font-semibold text-[#2455ff] hover:border-[#2455ff]"
+                        >
+                          {showMediaPicker ? "Fechar" : "Alterar"}
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {showMediaPicker || !formState.postUrlOrId ? (
+                      <div className="space-y-2 rounded-xl border border-[#e4dfd4] bg-white p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[#525a69]">
+                            Escolha um Reel ou Post de @lari.devcode:
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void loadInstagramMedia()}
+                            disabled={isLoadingMedia}
+                            className="inline-flex items-center gap-1 font-mono text-[10px] text-[#2455ff] hover:underline disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 ${isLoadingMedia ? "animate-spin" : ""}`}
+                              aria-hidden="true"
+                            />
+                            <span>{isLoadingMedia ? "Carregando..." : "Atualizar"}</span>
+                          </button>
+                        </div>
+
+                        {mediaError ? (
+                          <p className="text-[11px] text-[#78808f]">{mediaError}</p>
+                        ) : null}
+
+                        {igMedia.length > 0 ? (
+                          <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+                            {igMedia.map((item) => {
+                              const isSelected = formState.postUrlOrId === item.id;
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setFormState({
+                                      ...formState,
+                                      postScope: "specific",
+                                      postUrlOrId: item.id,
+                                      postCaption: item.caption,
+                                      postThumbnailUrl: item.thumbnailUrl,
+                                    });
+                                    setShowMediaPicker(false);
+                                  }}
+                                  className={`flex flex-col overflow-hidden rounded-xl border text-left transition-all ${
+                                    isSelected
+                                      ? "border-[#2455ff] ring-2 ring-[#2455ff]/20"
+                                      : "border-[#e4dfd4] hover:border-[#cfc8b9]"
+                                  }`}
+                                >
+                                  {item.thumbnailUrl ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={item.thumbnailUrl}
+                                      alt={item.caption}
+                                      className="h-20 w-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-20 w-full items-center justify-center bg-[#f2efe8] text-[#78808f]">
+                                      <Film className="h-5 w-5" aria-hidden="true" />
+                                    </div>
+                                  )}
+                                  <p className="line-clamp-2 p-1.5 text-[10px] leading-tight text-[#141923]">
+                                    {item.caption}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : !isLoadingMedia ? (
+                          <p className="text-[11px] text-[#78808f]">
+                            Ou cole abaixo o ID / link do post manualmente:
+                          </p>
+                        ) : null}
+
+                        <input
+                          type="text"
+                          aria-label="ID ou link do Post/Reel"
+                          value={formState.postUrlOrId}
+                          onChange={(e) =>
+                            setFormState({
+                              ...formState,
+                              postUrlOrId: e.target.value,
+                            })
+                          }
+                          placeholder="ID da mídia (ex.: 179...) ou link do Reel"
+                          className="w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-1.5 font-mono text-[11px] text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Etapa 2: E este comentário tem */}
+              <div className="space-y-3 rounded-2xl border border-[#e4dfd4] bg-[#faf8f4] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[#141923]">
+                    <span className="mr-1.5 font-mono text-[#2455ff]">Etapa 2</span>
+                    E este comentário tem
+                  </p>
                   <select
                     id="dm-match-mode"
+                    aria-label="Condição"
                     value={formState.matchMode}
                     onChange={(e) =>
                       setFormState({
@@ -839,86 +1037,94 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
                         matchMode: e.target.value as DmMatchMode,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                    className="rounded-full border border-[#e4dfd4] bg-white px-2.5 py-1 text-[11px] font-medium text-[#141923] focus:border-[#2455ff] focus:outline-none"
                   >
-                    <option value="keywords">Contém palavras-chave</option>
+                    <option value="keywords">Palavras-chave</option>
                     <option value="any">Qualquer comentário</option>
                   </select>
                 </div>
+
+                {formState.matchMode === "keywords" ? (
+                  <div>
+                    <label
+                      htmlFor="dm-keywords"
+                      className="block text-[11px] font-medium text-[#525a69]"
+                    >
+                      Palavras-chave (separadas por vírgula)
+                    </label>
+                    <input
+                      id="dm-keywords"
+                      type="text"
+                      value={keywordsText}
+                      onChange={(e) => setKeywordsText(e.target.value)}
+                      placeholder="IA, link, recursos, eu quero"
+                      className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-white px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                    />
+                  </div>
+                ) : null}
               </div>
 
-              {formState.matchMode === "keywords" ? (
-                <div>
-                  <label
-                    htmlFor="dm-keywords"
-                    className="block text-xs font-medium text-[#141923]"
-                  >
-                    Palavras-chave (separadas por vírgula)
-                  </label>
-                  <input
-                    id="dm-keywords"
-                    type="text"
-                    value={keywordsText}
-                    onChange={(e) => setKeywordsText(e.target.value)}
-                    placeholder="link, recursos, eu quero"
-                    className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
-                  />
-                </div>
-              ) : null}
-
-              <div>
-                <label htmlFor="dm-message" className="block text-xs font-medium text-[#141923]">
-                  Mensagem da DM
-                </label>
-                <p className="mt-0.5 font-mono text-[10px] text-[#78808f]">
-                  Você pode usar {"{{username}}"} e {"{{link}}"} no texto.
+              {/* Etapa 3: Eles receberão */}
+              <div className="space-y-3 rounded-2xl border border-[#e4dfd4] bg-[#faf8f4] p-4">
+                <p className="text-xs font-bold text-[#141923]">
+                  <span className="mr-1.5 font-mono text-[#2455ff]">Etapa 3</span>
+                  Eles receberão uma DM
                 </p>
-                <textarea
-                  id="dm-message"
-                  rows={3}
-                  required
-                  value={formState.dmMessage}
-                  onChange={(e) => setFormState({ ...formState, dmMessage: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
-                />
-              </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label
-                    htmlFor="dm-btn-label"
-                    className="block text-xs font-medium text-[#141923]"
-                  >
-                    Texto do botão
+                  <label htmlFor="dm-message" className="block text-[11px] font-medium text-[#525a69]">
+                    Mensagem da DM
                   </label>
-                  <input
-                    id="dm-btn-label"
-                    type="text"
-                    value={formState.buttonLabel}
-                    onChange={(e) =>
-                      setFormState({ ...formState, buttonLabel: e.target.value })
-                    }
-                    className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                  <p className="mt-0.5 font-mono text-[10px] text-[#78808f]">
+                    Você pode usar {"{{username}}"} e {"{{link}}"} no texto.
+                  </p>
+                  <textarea
+                    id="dm-message"
+                    rows={3}
+                    required
+                    value={formState.dmMessage}
+                    onChange={(e) => setFormState({ ...formState, dmMessage: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-white px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="dm-btn-url"
-                    className="block text-xs font-medium text-[#141923]"
-                  >
-                    URL do link
-                  </label>
-                  <input
-                    id="dm-btn-url"
-                    type="url"
-                    value={formState.buttonUrl}
-                    onChange={(e) =>
-                      setFormState({ ...formState, buttonUrl: e.target.value })
-                    }
-                    placeholder="https://..."
-                    className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-[#faf8f4] px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
-                  />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="dm-btn-label"
+                      className="block text-[11px] font-medium text-[#525a69]"
+                    >
+                      Texto do botão
+                    </label>
+                    <input
+                      id="dm-btn-label"
+                      type="text"
+                      value={formState.buttonLabel}
+                      onChange={(e) =>
+                        setFormState({ ...formState, buttonLabel: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-white px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="dm-btn-url"
+                      className="block text-[11px] font-medium text-[#525a69]"
+                    >
+                      URL do link
+                    </label>
+                    <input
+                      id="dm-btn-url"
+                      type="url"
+                      value={formState.buttonUrl}
+                      onChange={(e) =>
+                        setFormState({ ...formState, buttonUrl: e.target.value })
+                      }
+                      placeholder="https://..."
+                      className="mt-1 w-full rounded-xl border border-[#e4dfd4] bg-white px-3 py-2 text-xs text-[#141923] focus:border-[#2455ff] focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
