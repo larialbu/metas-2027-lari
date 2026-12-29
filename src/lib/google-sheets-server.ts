@@ -394,8 +394,15 @@ export async function seedEmptyTabsInSheet(
     Apt_Setup: [],
   };
 
-  for (const tab of ALL_SHEET_TABS) {
-    const existing = await readTabMatrix(sheets, spreadsheetId, tab);
+  const batchRes = await sheets.spreadsheets.values.batchGet({
+    spreadsheetId,
+    ranges: ALL_SHEET_TABS.map((tab) => `'${tab}'!A:Z`),
+  });
+  const valueRanges = batchRes.data.valueRanges ?? [];
+
+  for (let i = 0; i < ALL_SHEET_TABS.length; i++) {
+    const tab = ALL_SHEET_TABS[i];
+    const existing = (valueRanges[i]?.values as string[][] | undefined) ?? [];
     if (existing.length <= 1) {
       const matrix = serializeTabPayload(tab, defaultPayloads[tab]);
       await writeTabMatrix(sheets, spreadsheetId, tab, matrix);
@@ -404,6 +411,29 @@ export async function seedEmptyTabsInSheet(
   }
 
   return seededTabs;
+}
+
+/** Reads and deserializes all 15 tabs in a single batchGet API call. */
+export async function readAllTabsFromSheet(
+  sheets: sheets_v4.Sheets,
+  spreadsheetId: string
+): Promise<Partial<Record<SheetTabName, unknown>>> {
+  const batchRes = await sheets.spreadsheets.values.batchGet({
+    spreadsheetId,
+    ranges: ALL_SHEET_TABS.map((tab) => `'${tab}'!A:Z`),
+  });
+  const valueRanges = batchRes.data.valueRanges ?? [];
+  const result: Partial<Record<SheetTabName, unknown>> = {};
+
+  for (let i = 0; i < ALL_SHEET_TABS.length; i++) {
+    const tab = ALL_SHEET_TABS[i];
+    const matrix = (valueRanges[i]?.values as string[][] | undefined) ?? [];
+    if (matrix.length > 1) {
+      result[tab] = deserializeTabPayload(tab, matrix);
+    }
+  }
+
+  return result;
 }
 
 function normalizeSheetDate(raw: string): string {
@@ -416,17 +446,28 @@ function normalizeSheetDate(raw: string): string {
   return trimmed;
 }
 
+function parseJsonSafe<T>(raw: string, fallback: T): T {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function parseBooleanCell(raw: string): boolean {
+  const norm = raw.trim().toLowerCase();
+  return norm === "true" || norm === "verdadeiro" || norm === "1" || norm === "sim";
+}
+
 function parsePlatformsCell(raw: string): string[] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
   if (trimmed.startsWith("[")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.map((p) => String(p).trim()).filter(Boolean);
-      }
-    } catch {
-      // fallback to comma-split below
+    const parsed = parseJsonSafe<unknown>(trimmed, null);
+    if (Array.isArray(parsed)) {
+      return parsed.map((p) => String(p).trim()).filter(Boolean);
     }
   }
   return trimmed
@@ -435,58 +476,264 @@ function parsePlatformsCell(raw: string): string[] {
     .filter(Boolean);
 }
 
-/** Deserializes a 2D spreadsheet matrix back into domain payload for supported tabs. */
+/** Deserializes a 2D spreadsheet matrix back into domain payload for all tabs. */
 export function deserializeTabPayload(tab: SheetTabName, matrix: string[][]): unknown {
-  if (matrix.length <= 1) return [];
-
-  if (tab === "Calendario") {
-    const nowIso = new Date().toISOString();
-    const validTypes = new Set(["conteudo", "rotina", "evento", "outro"]);
-    const validStatuses = new Set(["pendente", "em_andamento", "postado"]);
-
-    return matrix
-      .slice(1)
-      .map((row, idx) => {
-        const [
-          rawId = "",
-          rawDate = "",
-          rawType = "",
-          rawTime = "",
-          rawTitle = "",
-          rawDescription = "",
-          rawSupporting = "",
-          rawPlatforms = "",
-          rawStatus = "",
-          rawValue = "",
-          rawCreatedAt = "",
-          rawUpdatedAt = "",
-        ] = row;
-
-        const date = normalizeSheetDate(rawDate);
-        const title = rawTitle.trim();
-        if (!date || !title) return null;
-
-        const type = validTypes.has(rawType.trim()) ? rawType.trim() : "conteudo";
-        const status = validStatuses.has(rawStatus.trim()) ? rawStatus.trim() : "pendente";
-        const parsedValue = Number(String(rawValue).replace(",", ".").trim());
-
-        return {
-          id: rawId.trim() || `sheet-cal-${idx}-${date}`,
-          date,
-          type,
-          time: rawTime.trim() || undefined,
-          title,
-          description: rawDescription.trim(),
-          supportingText: rawSupporting.trim(),
-          platforms: parsePlatformsCell(rawPlatforms),
-          status,
-          value: rawValue.trim() && Number.isFinite(parsedValue) ? parsedValue : undefined,
-          createdAt: rawCreatedAt.trim() || nowIso,
-          updatedAt: rawUpdatedAt.trim() || nowIso,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null);
+  if (matrix.length <= 1) {
+    if (
+      tab === "Fechamentos_Mes" ||
+      tab === "Instagram_Painel" ||
+      tab === "Mestrado" ||
+      tab === "Ingles" ||
+      tab === "Automacoes_DM"
+    ) {
+      return {};
+    }
+    return [];
   }
 
-  return [];
+  const rows = matrix.slice(1);
+  const nowIso = new Date().toISOString();
+
+  switch (tab) {
+    case "Calendario": {
+      const validTypes = new Set(["conteudo", "rotina", "evento", "outro"]);
+      const validStatuses = new Set(["pendente", "em_andamento", "postado"]);
+      return rows
+        .map((row, idx) => {
+          const [
+            rawId = "",
+            rawDate = "",
+            rawType = "",
+            rawTime = "",
+            rawTitle = "",
+            rawDescription = "",
+            rawSupporting = "",
+            rawPlatforms = "",
+            rawStatus = "",
+            rawValue = "",
+            rawCreatedAt = "",
+            rawUpdatedAt = "",
+          ] = row;
+
+          const date = normalizeSheetDate(rawDate);
+          const title = rawTitle.trim();
+          if (!date || !title) return null;
+
+          const parsedValue = Number(String(rawValue).replace(",", ".").trim());
+          return {
+            id: rawId.trim() || `sheet-cal-${idx}-${date}`,
+            date,
+            type: validTypes.has(rawType.trim()) ? rawType.trim() : "conteudo",
+            time: rawTime.trim() || undefined,
+            title,
+            description: rawDescription.trim(),
+            supportingText: rawSupporting.trim(),
+            platforms: parsePlatformsCell(rawPlatforms),
+            status: validStatuses.has(rawStatus.trim()) ? rawStatus.trim() : "pendente",
+            value: rawValue.trim() && Number.isFinite(parsedValue) ? parsedValue : undefined,
+            createdAt: rawCreatedAt.trim() || nowIso,
+            updatedAt: rawUpdatedAt.trim() || nowIso,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+    }
+
+    case "Fechamentos_Mes": {
+      const map: Record<string, unknown> = {};
+      for (const row of rows) {
+        const [monthKey = "", closedAt = "", notes = "", movedPendingCount = "0", summaryJson = "{}"] = row;
+        if (!monthKey.trim()) continue;
+        map[monthKey.trim()] = {
+          monthKey: monthKey.trim(),
+          closedAt: closedAt.trim() || nowIso,
+          notes: notes.trim(),
+          movedPendingCount: Number(movedPendingCount) || 0,
+          summary: parseJsonSafe(summaryJson, {}),
+        };
+      }
+      return map;
+    }
+
+    case "Ideias_Conteudo": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", title = "", category = "video", url = "", status = "ideia", notes = "", updatedAt = ""] = row;
+          if (!title.trim()) return null;
+          return {
+            id: id.trim() || `idea-${idx}`,
+            title: title.trim(),
+            category: category.trim() || "video",
+            url: url.trim(),
+            status: status.trim() || "ideia",
+            notes: notes.trim(),
+            updatedAt: updatedAt.trim() || nowIso,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Financeiro_2027": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", group = "", label = "", ...monthCells] = row;
+          if (!label.trim()) return null;
+          const months = Array.from({ length: 12 }, (_, mIdx) => {
+            const val = Number(String(monthCells[mIdx] ?? "0").replace(",", ".").trim());
+            return Number.isFinite(val) ? val : 0;
+          });
+          return {
+            id: id.trim() || `fin-row-${idx}`,
+            group: group.trim() || "entradas",
+            label: label.trim(),
+            months,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Projetos_Vendas": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", title = "", client = "", date = "", value = "0", status = "concluido", notes = "", updatedAt = ""] = row;
+          if (!title.trim()) return null;
+          const numVal = Number(String(value).replace(",", ".").trim());
+          return {
+            id: id.trim() || `pv-${idx}`,
+            title: title.trim(),
+            client: client.trim(),
+            date: normalizeSheetDate(date),
+            value: Number.isFinite(numVal) ? numVal : 0,
+            status: status.trim() || "concluido",
+            notes: notes.trim(),
+            updatedAt: updatedAt.trim() || nowIso,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "GEG_Onboarding": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", title = "", description = "", url = "", urlLabel = "", completed = "false", notes = "", isCustom = "false"] = row;
+          if (!title.trim()) return null;
+          return {
+            id: id.trim() || `geg-onb-${idx}`,
+            title: title.trim(),
+            description: description.trim(),
+            url: url.trim() || undefined,
+            urlLabel: urlLabel.trim() || undefined,
+            completed: parseBooleanCell(completed),
+            notes: notes.trim(),
+            isCustom: parseBooleanCell(isCustom),
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "GEG_Eventos": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", title = "", dateTime = "", format = "online", status = "ideia", locationOrLink = "", subtasksJson = "[]", notes = "", updatedAt = ""] = row;
+          if (!title.trim()) return null;
+          return {
+            id: id.trim() || `geg-ev-${idx}`,
+            title: title.trim(),
+            dateTime: dateTime.trim(),
+            format: format.trim() || "online",
+            status: status.trim() || "ideia",
+            locationOrLink: locationOrLink.trim(),
+            subtasks: parseJsonSafe(subtasksJson, []),
+            notes: notes.trim(),
+            updatedAt: updatedAt.trim() || nowIso,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Estudos_Trilhas": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", track = "ia", phase = "", title = "", description = "", topicsJson = "[]", stackJson = "[]", notes = ""] = row;
+          if (!title.trim()) return null;
+          return {
+            id: id.trim() || `study-track-${idx}`,
+            track: track.trim() || "ia",
+            phase: phase.trim(),
+            title: title.trim(),
+            description: description.trim(),
+            topics: parseJsonSafe(topicsJson, []),
+            stack: parseJsonSafe(stackJson, []),
+            notes: notes.trim(),
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Estudos_Projetos": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", title = "", description = "", stack = "", status = "ideia", notes = ""] = row;
+          if (!title.trim()) return null;
+          return {
+            id: id.trim() || `study-proj-${idx}`,
+            title: title.trim(),
+            description: description.trim(),
+            stack: stack.trim(),
+            status: status.trim() || "ideia",
+            notes: notes.trim(),
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Viagens": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", destination = "", startDate = "", endDate = "", status = "planejando", budget = "", transportAndStay = "", checklistJson = "[]", notes = "", updatedAt = ""] = row;
+          if (!destination.trim()) return null;
+          const parsedBudget = Number(String(budget).replace(",", ".").trim());
+          return {
+            id: id.trim() || `trip-${idx}`,
+            destination: destination.trim(),
+            startDate: normalizeSheetDate(startDate),
+            endDate: normalizeSheetDate(endDate),
+            status: status.trim() || "planejando",
+            budget: budget.trim() && Number.isFinite(parsedBudget) ? parsedBudget : undefined,
+            transportAndStay: transportAndStay.trim(),
+            checklist: parseJsonSafe(checklistJson, []),
+            notes: notes.trim(),
+            updatedAt: updatedAt.trim() || nowIso,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Apt_Setup": {
+      return rows
+        .map((row, idx) => {
+          const [id = "", category = "apt", name = "", price = "", priority = "media", url = "", notes = "", purchased = "false", updatedAt = ""] = row;
+          if (!name.trim()) return null;
+          const parsedPrice = Number(String(price).replace(",", ".").trim());
+          return {
+            id: id.trim() || `apt-${idx}`,
+            category: category.trim() || "apt",
+            name: name.trim(),
+            price: price.trim() && Number.isFinite(parsedPrice) ? parsedPrice : undefined,
+            priority: priority.trim() || "media",
+            url: url.trim(),
+            notes: notes.trim(),
+            purchased: parseBooleanCell(purchased),
+            updatedAt: updatedAt.trim() || nowIso,
+          };
+        })
+        .filter(Boolean);
+    }
+
+    case "Instagram_Painel":
+    case "Mestrado":
+    case "Ingles":
+    case "Automacoes_DM": {
+      return parseJsonSafe(rows[0]?.[1] ?? "{}", {});
+    }
+  }
 }

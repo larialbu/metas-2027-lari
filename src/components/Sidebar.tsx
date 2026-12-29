@@ -5,7 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, LogOut, RefreshCw, Wallet, X } from "lucide-react";
 import { getNavigationSubgroups, type AreaMeta2027 } from "@/config/areas";
-import { applyPulledCalendarioItems } from "@/lib/sheets-client-sync";
+import type { SheetTabName } from "@/lib/google-sheets-server";
+import {
+  applyPulledCalendarioItems,
+  applyPulledTabsData,
+} from "@/lib/sheets-client-sync";
 import type { ContentItem } from "@/types/content-calendar";
 import { AreaIcon } from "./AreaIcon";
 
@@ -36,8 +40,13 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
     try {
       const res = await fetch("/api/sheets/sync", { cache: "no-store" });
       if (res.ok) {
-        const data = (await res.json()) as { calendario?: ContentItem[] };
-        if (Array.isArray(data.calendario) && data.calendario.length > 0) {
+        const data = (await res.json()) as {
+          tabsData?: Partial<Record<SheetTabName, unknown>>;
+          calendario?: ContentItem[];
+        };
+        if (data.tabsData) {
+          applyPulledTabsData(data.tabsData);
+        } else if (Array.isArray(data.calendario) && data.calendario.length > 0) {
           applyPulledCalendarioItems(data.calendario);
         }
         setSyncStatusText("Planilha sincronizada!");

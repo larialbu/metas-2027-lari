@@ -6,6 +6,7 @@ import {
   getSheetsClient,
   getSpreadsheetId,
   isGoogleSheetsConfigured,
+  readAllTabsFromSheet,
   readTabMatrix,
   seedEmptyTabsInSheet,
   serializeTabPayload,
@@ -16,7 +17,7 @@ import {
 export async function GET(request: Request) {
   if (!isGoogleSheetsConfigured()) {
     return NextResponse.json(
-      { configured: false, error: "Google Sheets API não configurada no .env.local." },
+      { configured: false, error: "Google Sheets API não configurada." },
       { status: 503 }
     );
   }
@@ -40,15 +41,15 @@ export async function GET(request: Request) {
       });
     }
 
-    const calendarioMatrix = await readTabMatrix(sheets, spreadsheetId, "Calendario");
-    const calendario = deserializeTabPayload("Calendario", calendarioMatrix);
+    const tabsData = await readAllTabsFromSheet(sheets, spreadsheetId);
 
     return NextResponse.json({
       configured: true,
       spreadsheetId,
       tabs: ALL_SHEET_TABS,
       seededTabs,
-      calendario,
+      tabsData,
+      calendario: tabsData.Calendario ?? [],
       syncedAt: new Date().toISOString(),
     });
   } catch (err) {
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!isGoogleSheetsConfigured()) {
     return NextResponse.json(
-      { configured: false, error: "Google Sheets API não configurada no .env.local." },
+      { configured: false, error: "Google Sheets API não configurada." },
       { status: 503 }
     );
   }

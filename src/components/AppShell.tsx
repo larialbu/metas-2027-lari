@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { getAllAreas } from "@/config/areas";
+import {
+  pullAllTabsFromSheet,
+  SHEETS_SYNC_STATUS_EVENT,
+} from "@/lib/sheets-client-sync";
 import { Sidebar } from "./Sidebar";
 
 interface AppShellProps {
@@ -14,7 +18,30 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [isOpenMobile, setIsOpenMobile] = useState(false);
+  const [syncBadge, setSyncBadge] = useState<string | null>(null);
   const areas = getAllAreas();
+
+  useEffect(() => {
+    if (pathname === "/login") return;
+    void pullAllTabsFromSheet();
+
+    const handleSyncStatus = (event: Event) => {
+      const custom = event as CustomEvent<{ status?: string; message?: string }>;
+      if (custom.detail?.status === "saving") {
+        setSyncBadge("salvando na planilha...");
+      } else if (custom.detail?.status === "saved") {
+        setSyncBadge("salvo na planilha");
+        setTimeout(() => setSyncBadge(null), 2500);
+      } else if (custom.detail?.status === "error") {
+        setSyncBadge(custom.detail.message ?? "erro ao salvar na planilha");
+      }
+    };
+
+    window.addEventListener(SHEETS_SYNC_STATUS_EVENT, handleSyncStatus);
+    return () => {
+      window.removeEventListener(SHEETS_SYNC_STATUS_EVENT, handleSyncStatus);
+    };
+  }, [pathname]);
 
   if (pathname === "/login") {
     return <>{children}</>;
@@ -77,9 +104,16 @@ export function AppShell({ children }: AppShellProps) {
                 <span className="ml-1.5 text-[#525a69]">laricode.com</span>
                 <span>/ espaço 2027</span>
               </div>
-              <span className="rounded-full border border-[#e4dfd4] bg-white/80 px-2.5 py-0.5 text-[10px] text-[#525a69]">
-                {pathname === "/" ? "~/visao-geral" : `~${pathname}`}
-              </span>
+              <div className="flex items-center gap-2">
+                {syncBadge ? (
+                  <span className="rounded-full border border-[#e4dfd4] bg-white/90 px-2.5 py-0.5 text-[10px] text-[#525a69]">
+                    {syncBadge}
+                  </span>
+                ) : null}
+                <span className="rounded-full border border-[#e4dfd4] bg-white/80 px-2.5 py-0.5 text-[10px] text-[#525a69]">
+                  {pathname === "/" ? "~/visao-geral" : `~${pathname}`}
+                </span>
+              </div>
             </div>
 
             <div className="flex-1">{children}</div>

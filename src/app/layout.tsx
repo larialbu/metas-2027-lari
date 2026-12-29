@@ -3,7 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "metas.laricode — 2027",
+  title: "Metas 2027 Lari",
   description: "Espaço pessoal de organização para 2027 por Larissa Albuquerque",
 };
 

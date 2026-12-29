@@ -6,9 +6,33 @@ import type { SheetTabName } from "./google-sheets-server";
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 export const SHEETS_SYNCED_EVENT = "metas2027:sheets-synced";
-const CALENDAR_KEY = "metas2027:content-calendar:v1";
+export const SHEETS_SYNC_STATUS_EVENT = "metas2027:sheets-sync-status";
 
-/** Schedules a debounced background sync of a single tab to Google Sheets. */
+const TAB_TO_STORAGE_KEY: Partial<Record<SheetTabName, string>> = {
+  Calendario: "metas2027:content-calendar:v1",
+  Fechamentos_Mes: "metas2027:month-closures:v1",
+  Ideias_Conteudo: "metas2027:content-ideas:v1",
+  Instagram_Painel: "metas2027:instagram-dashboard:v1",
+  Automacoes_DM: "metas2027:automacao-dm:v1",
+  Projetos_Vendas: "metas2027:projetos-vendas:v1",
+  GEG_Onboarding: "metas2027:geg-checklist:v1",
+  GEG_Eventos: "metas2027:geg-events:v1",
+  Estudos_Trilhas: "metas2027:study-tracks:v2",
+  Estudos_Projetos: "metas2027:study-projects:v1",
+  Mestrado: "metas2027:mestrado:v1",
+  Ingles: "metas2027:ingles:v1",
+  Viagens: "metas2027:viagens:v1",
+  Apt_Setup: "metas2027:apt-setup:v1",
+};
+
+function emitSyncStatus(status: "saving" | "saved" | "error", message?: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(SHEETS_SYNC_STATUS_EVENT, { detail: { status, message } })
+  );
+}
+
+/** Schedules a fast background sync (keepalive) of a tab to Google Sheets. */
 export function scheduleTabSync(tab: SheetTabName, payload: unknown): void {
   if (typeof window === "undefined") return;
   if (process.env.NODE_ENV === "test") return;
@@ -18,27 +42,97 @@ export function scheduleTabSync(tab: SheetTabName, payload: unknown): void {
     clearTimeout(existingTimer);
   }
 
+  emitSyncStatus("saving");
+
   const timer = setTimeout(() => {
     pendingTimers.delete(tab);
     void fetch("/api/sheets/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tab, payload }),
-    }).catch(() => {
-      // Fail silently in background; localStorage keeps data safe
-    });
-  }, 800);
+      keepalive: true,
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          emitSyncStatus("error", errBody.error ?? `Erro HTTP ${res.status}`);
+          return;
+        }
+        emitSyncStatus("saved");
+      })
+      .catch(() => {
+        emitSyncStatus("error", "Falha de conexão ao salvar na planilha.");
+      });
+  }, 150);
 
   pendingTimers.set(tab, timer);
 }
 
-/** Saves pulled Calendario items into localStorage and notifies open calendar views. */
-export function applyPulledCalendarioItems(items: ContentItem[]): void {
-  if (typeof window === "undefined" || !Array.isArray(items) || items.length === 0) {
-    return;
+/** Applies all pulled tab payloads from Google Sheets into localStorage. */
+export function applyPulledTabsData(tabsData: Partial<Record<SheetTabName, unknown>>): void {
+  if (typeof window === "undefined" || !tabsData) return;
+
+  for (const [tabKey, value] of Object.entries(tabsData) as [SheetTabName, unknown][]) {
+    if (value === undefined || value === null) continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    if (
+      !Array.isArray(value) &&
+      typeof value === "object" &&
+      Object.keys(value).length === 0
+    ) {
+      continue;
+    }
+
+    if (tabKey === "Financeiro_2027") {
+      try {
+        const rawStore = window.localStorage.getItem("metas2027:financeiro:v1");
+        const store = rawStore ? (JSON.parse(rawStore) as Record<string, unknown>) : {};
+        store["2027"] = value;
+        window.localStorage.setItem("metas2027:financeiro:v1", JSON.stringify(store));
+      } catch {
+        // Ignore parse error
+      }
+      continue;
+    }
+
+    const storageKey = TAB_TO_STORAGE_KEY[tabKey];
+    if (storageKey) {
+      window.localStorage.setItem(storageKey, JSON.stringify(value));
+    }
   }
-  window.localStorage.setItem(CALENDAR_KEY, JSON.stringify(items));
+
   window.dispatchEvent(new CustomEvent(SHEETS_SYNCED_EVENT));
+}
+
+/** Backward-compatible helper to apply pulled Calendario items. */
+export function applyPulledCalendarioItems(items: ContentItem[]): void {
+  applyPulledTabsData({ Calendario: items });
+}
+
+/** Fetches all tabs from Google Sheets and updates localStorage. */
+export async function pullAllTabsFromSheet(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (process.env.NODE_ENV === "test") return false;
+
+  try {
+    const res = await fetch("/api/sheets/sync", { cache: "no-store" });
+    if (!res.ok) return false;
+    const payload = (await res.json()) as {
+      tabsData?: Partial<Record<SheetTabName, unknown>>;
+      calendario?: ContentItem[];
+    };
+    if (payload.tabsData) {
+      applyPulledTabsData(payload.tabsData);
+      return true;
+    }
+    if (Array.isArray(payload.calendario) && payload.calendario.length > 0) {
+      applyPulledCalendarioItems(payload.calendario);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /** Fetches the latest Calendario rows from Google Sheets and updates localStorage. */

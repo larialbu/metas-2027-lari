@@ -26,6 +26,7 @@ import {
   toggleDmRuleStatus,
   upsertDmRule,
 } from "@/lib/automacao-dm-storage";
+import { SHEETS_SYNCED_EVENT } from "@/lib/sheets-client-sync";
 import type {
   AutomacaoDmState,
   DmAutomationRule,
@@ -110,6 +111,13 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
           // Ignore network errors on status check
         });
     }
+    const handleSynced = () => {
+      setState(loadAutomacaoDmState());
+    };
+    window.addEventListener(SHEETS_SYNCED_EVENT, handleSynced);
+    return () => {
+      window.removeEventListener(SHEETS_SYNCED_EVENT, handleSynced);
+    };
   }, []);
 
   const filteredRules = useMemo(() => {
