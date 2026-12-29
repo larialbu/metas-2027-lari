@@ -402,3 +402,88 @@ export async function seedEmptyTabsInSheet(
 
   return seededTabs;
 }
+
+function normalizeSheetDate(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const brMatch = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (brMatch) {
+    return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+  }
+  return trimmed;
+}
+
+function parsePlatformsCell(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((p) => String(p).trim()).filter(Boolean);
+      }
+    } catch {
+      // fallback to comma-split below
+    }
+  }
+  return trimmed
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+/** Deserializes a 2D spreadsheet matrix back into domain payload for supported tabs. */
+export function deserializeTabPayload(tab: SheetTabName, matrix: string[][]): unknown {
+  if (matrix.length <= 1) return [];
+
+  if (tab === "Calendario") {
+    const nowIso = new Date().toISOString();
+    const validTypes = new Set(["conteudo", "rotina", "evento", "outro"]);
+    const validStatuses = new Set(["pendente", "em_andamento", "postado"]);
+
+    return matrix
+      .slice(1)
+      .map((row, idx) => {
+        const [
+          rawId = "",
+          rawDate = "",
+          rawType = "",
+          rawTime = "",
+          rawTitle = "",
+          rawDescription = "",
+          rawSupporting = "",
+          rawPlatforms = "",
+          rawStatus = "",
+          rawValue = "",
+          rawCreatedAt = "",
+          rawUpdatedAt = "",
+        ] = row;
+
+        const date = normalizeSheetDate(rawDate);
+        const title = rawTitle.trim();
+        if (!date || !title) return null;
+
+        const type = validTypes.has(rawType.trim()) ? rawType.trim() : "conteudo";
+        const status = validStatuses.has(rawStatus.trim()) ? rawStatus.trim() : "pendente";
+        const parsedValue = Number(String(rawValue).replace(",", ".").trim());
+
+        return {
+          id: rawId.trim() || `sheet-cal-${idx}-${date}`,
+          date,
+          type,
+          time: rawTime.trim() || undefined,
+          title,
+          description: rawDescription.trim(),
+          supportingText: rawSupporting.trim(),
+          platforms: parsePlatformsCell(rawPlatforms),
+          status,
+          value: rawValue.trim() && Number.isFinite(parsedValue) ? parsedValue : undefined,
+          createdAt: rawCreatedAt.trim() || nowIso,
+          updatedAt: rawUpdatedAt.trim() || nowIso,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }
+
+  return [];
+}

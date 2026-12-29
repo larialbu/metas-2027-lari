@@ -18,12 +18,14 @@ import {
   deleteContentItem,
   ensureInglesSchedule2027Seeded,
   groupItemsByDate,
+  loadContentItems,
   loadMonthClosures,
   moveContentItemToDate,
   moveUnfinishedItemsToNextMonth,
   reopenMonthRecord,
   upsertContentItem,
 } from "@/lib/content-calendar-storage";
+import { pullCalendarioFromSheet, SHEETS_SYNCED_EVENT } from "@/lib/sheets-client-sync";
 import type {
   ContentItem,
   ContentItemInput,
@@ -48,6 +50,16 @@ export function ContentCalendarView() {
   useEffect(() => {
     setItems(ensureInglesSchedule2027Seeded());
     setClosures(loadMonthClosures());
+
+    const handleSheetsSynced = () => {
+      setItems(loadContentItems());
+    };
+    window.addEventListener(SHEETS_SYNCED_EVENT, handleSheetsSynced);
+    void pullCalendarioFromSheet();
+
+    return () => {
+      window.removeEventListener(SHEETS_SYNCED_EVENT, handleSheetsSynced);
+    };
   }, []);
 
   const gridCells = useMemo(

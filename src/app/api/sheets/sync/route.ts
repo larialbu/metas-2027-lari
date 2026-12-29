@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import {
   ALL_SHEET_TABS,
+  deserializeTabPayload,
   ensureAllTabsExist,
   getSheetsClient,
   getSpreadsheetId,
   isGoogleSheetsConfigured,
+  readTabMatrix,
   seedEmptyTabsInSheet,
   serializeTabPayload,
   writeTabMatrix,
   type SheetTabName,
 } from "@/lib/google-sheets-server";
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!isGoogleSheetsConfigured()) {
     return NextResponse.json(
       { configured: false, error: "Google Sheets API não configurada no .env.local." },
@@ -20,15 +22,33 @@ export async function GET() {
   }
 
   try {
+    const { searchParams } = new URL(request.url);
+    const requestedTab = searchParams.get("tab") as SheetTabName | null;
+
     const sheets = getSheetsClient();
     const spreadsheetId = getSpreadsheetId();
     const seededTabs = await seedEmptyTabsInSheet(sheets, spreadsheetId);
+
+    if (requestedTab && ALL_SHEET_TABS.includes(requestedTab)) {
+      const matrix = await readTabMatrix(sheets, spreadsheetId, requestedTab);
+      const data = deserializeTabPayload(requestedTab, matrix);
+      return NextResponse.json({
+        configured: true,
+        tab: requestedTab,
+        data,
+        syncedAt: new Date().toISOString(),
+      });
+    }
+
+    const calendarioMatrix = await readTabMatrix(sheets, spreadsheetId, "Calendario");
+    const calendario = deserializeTabPayload("Calendario", calendarioMatrix);
 
     return NextResponse.json({
       configured: true,
       spreadsheetId,
       tabs: ALL_SHEET_TABS,
       seededTabs,
+      calendario,
       syncedAt: new Date().toISOString(),
     });
   } catch (err) {

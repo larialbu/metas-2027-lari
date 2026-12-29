@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, LogOut, RefreshCw, Wallet, X } from "lucide-react";
 import { getNavigationSubgroups, type AreaMeta2027 } from "@/config/areas";
+import { applyPulledCalendarioItems } from "@/lib/sheets-client-sync";
+import type { ContentItem } from "@/types/content-calendar";
 import { AreaIcon } from "./AreaIcon";
 
 export interface SidebarProps {
@@ -32,8 +34,12 @@ export function Sidebar({ isOpenMobile, onCloseMobile }: SidebarProps) {
     setIsSyncingSheet(true);
     setSyncStatusText(null);
     try {
-      const res = await fetch("/api/sheets/sync");
+      const res = await fetch("/api/sheets/sync", { cache: "no-store" });
       if (res.ok) {
+        const data = (await res.json()) as { calendario?: ContentItem[] };
+        if (Array.isArray(data.calendario) && data.calendario.length > 0) {
+          applyPulledCalendarioItems(data.calendario);
+        }
         setSyncStatusText("Planilha sincronizada!");
       } else {
         setSyncStatusText("Erro ao sincronizar");

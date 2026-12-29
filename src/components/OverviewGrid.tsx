@@ -8,7 +8,9 @@ import { getWeekDays } from "@/lib/calendar-utils";
 import {
   ensureInglesSchedule2027Seeded,
   groupItemsByDate,
+  loadContentItems,
 } from "@/lib/content-calendar-storage";
+import { pullCalendarioFromSheet, SHEETS_SYNCED_EVENT } from "@/lib/sheets-client-sync";
 import type { ContentItem } from "@/types/content-calendar";
 import { ITEM_TYPE_META, STATUS_META } from "./content-calendar/status-styles";
 
@@ -61,6 +63,16 @@ export function OverviewGrid({ }: OverviewGridProps) {
   useEffect(() => {
     setPhraseIndex(getDailyPhraseIndex(new Date()));
     setItems(ensureInglesSchedule2027Seeded());
+
+    const handleSheetsSynced = () => {
+      setItems(loadContentItems());
+    };
+    window.addEventListener(SHEETS_SYNCED_EVENT, handleSheetsSynced);
+    void pullCalendarioFromSheet();
+
+    return () => {
+      window.removeEventListener(SHEETS_SYNCED_EVENT, handleSheetsSynced);
+    };
   }, []);
 
   const weekDays = useMemo(() => getWeekDays(now), [now]);
