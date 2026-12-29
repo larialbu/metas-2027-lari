@@ -19,6 +19,7 @@ import {
   loadMestradoState,
   saveMestradoState,
 } from "@/lib/mestrado-storage";
+import { SHEETS_SYNCED_EVENT } from "@/lib/sheets-client-sync";
 import type { MestradoDocSnapshot, MestradoState } from "@/types/mestrado";
 import { AreaIcon } from "../AreaIcon";
 
@@ -40,6 +41,13 @@ export function MestradoWorkspace({ area }: MestradoWorkspaceProps) {
 
   useEffect(() => {
     setState(loadMestradoState());
+    const handleSynced = () => {
+      setState(loadMestradoState());
+    };
+    window.addEventListener(SHEETS_SYNCED_EVENT, handleSynced);
+    return () => {
+      window.removeEventListener(SHEETS_SYNCED_EVENT, handleSynced);
+    };
   }, []);
 
   function updateAndSave(patch: Partial<MestradoState>) {
