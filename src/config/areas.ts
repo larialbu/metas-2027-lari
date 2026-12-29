@@ -1,6 +1,5 @@
 export type AreaIconName =
   | "sparkles"
-  | "send"
   | "graduation-cap"
   | "cpu"
   | "calendar-clock"
@@ -30,14 +29,6 @@ const AREAS_2027: readonly AreaMeta2027[] = [
     shortLabel: "Conteúdo",
     summary: "Produção de conteúdo, planejamento mensal de postagens e acompanhamento de entregas em 2027.",
     icon: "sparkles",
-    placeholderHint: DEFAULT_PLACEHOLDER_HINT,
-  },
-  {
-    slug: "automacao-dm",
-    title: "Automação DM",
-    shortLabel: "Automação DM",
-    summary: "Respostas automáticas por DM no Instagram para comentários em posts e Reels via Meta Graph API.",
-    icon: "send",
     placeholderHint: DEFAULT_PLACEHOLDER_HINT,
   },
   {
@@ -142,7 +133,6 @@ export interface NavigationSubgroup {
 
 const ENABLED_AREA_SLUGS = new Set([
   "criar-conteudo-grana",
-  "automacao-dm",
   "geg",
   "projeto-prefeitura",
   "pos-ia-projetos",
@@ -176,7 +166,6 @@ export function getNavigationSubgroups(): NavigationSubgroup[] {
       title: "Trabalho & Projetos",
       items: [
         areaToNavItem("criar-conteudo-grana"),
-        areaToNavItem("automacao-dm"),
         areaToNavItem("projeto-prefeitura"),
       ],
     },

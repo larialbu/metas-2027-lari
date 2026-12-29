@@ -13,7 +13,6 @@ const TAB_TO_STORAGE_KEY: Partial<Record<SheetTabName, string>> = {
   Fechamentos_Mes: "metas2027:month-closures:v1",
   Ideias_Conteudo: "metas2027:content-ideas:v1",
   Instagram_Painel: "metas2027:instagram-dashboard:v1",
-  Automacoes_DM: "metas2027:automacao-dm:v1",
   Projetos_Vendas: "metas2027:projetos-vendas:v1",
   GEG_Onboarding: "metas2027:geg-checklist:v1",
   GEG_Eventos: "metas2027:geg-events:v1",
@@ -81,16 +80,6 @@ export function applyPulledTabsData(tabsData: Partial<Record<SheetTabName, unkno
       Object.keys(value).length === 0
     ) {
       continue;
-    }
-
-    if (tabKey === "Automacoes_DM") {
-      const dm = value as { rules?: unknown[]; logs?: unknown[] };
-      if (
-        (!Array.isArray(dm.rules) || dm.rules.length === 0) &&
-        (!Array.isArray(dm.logs) || dm.logs.length === 0)
-      ) {
-        continue;
-      }
     }
 
     if (

@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 import { getAllAreas, getAreaBySlug } from "./areas";
 
 describe("areas catalog", () => {
-  it("TU-01: contém exatamente 11 áreas com slugs únicos na ordem definida", () => {
+  it("TU-01: contém exatamente 10 áreas com slugs únicos na ordem definida", () => {
     const areas = getAllAreas();
 
-    expect(areas).toHaveLength(11);
+    expect(areas).toHaveLength(10);
     expect(areas.map((area) => area.slug)).toEqual([
       "criar-conteudo-grana",
-      "automacao-dm",
       "mestrado",
       "pos-ia-projetos",
       "rfec",
@@ -21,7 +20,7 @@ describe("areas catalog", () => {
     ]);
 
     const uniqueSlugs = new Set(areas.map((area) => area.slug));
-    expect(uniqueSlugs.size).toBe(11);
+    expect(uniqueSlugs.size).toBe(10);
   });
 
   it("TU-02: busca por slug retorna área válida ou undefined para slug inválido", () => {

@@ -1,5 +1,4 @@
 import { google, type sheets_v4 } from "googleapis";
-import { createDefaultAutomacaoDmState } from "./automacao-dm-storage";
 import { createDefaultStudyProjects, createDefaultStudyTracks } from "./bbts-estudos-storage";
 import { generateInglesSchedule2027 } from "./content-calendar-storage";
 import { createDefaultContentIdeas } from "./content-ideas-storage";
@@ -13,7 +12,6 @@ export const ALL_SHEET_TABS = [
   "Fechamentos_Mes",
   "Ideias_Conteudo",
   "Instagram_Painel",
-  "Automacoes_DM",
   "Financeiro_2024",
   "Financeiro_2025",
   "Financeiro_2026",
@@ -365,8 +363,7 @@ export function serializeTabPayload(
     }
     case "Instagram_Painel":
     case "Mestrado":
-    case "Ingles":
-    case "Automacoes_DM": {
+    case "Ingles": {
       return [
         ["key", "payloadJson"],
         ["state", JSON.stringify(payload ?? {})],
@@ -388,7 +385,6 @@ export async function seedEmptyTabsInSheet(
     Fechamentos_Mes: {},
     Ideias_Conteudo: createDefaultContentIdeas(),
     Instagram_Painel: createDefaultInstagramState(),
-    Automacoes_DM: createDefaultAutomacaoDmState(),
     Financeiro_2024: [],
     Financeiro_2025: [],
     Financeiro_2026: [],
@@ -493,8 +489,7 @@ export function deserializeTabPayload(tab: SheetTabName, matrix: string[][]): un
       tab === "Fechamentos_Mes" ||
       tab === "Instagram_Painel" ||
       tab === "Mestrado" ||
-      tab === "Ingles" ||
-      tab === "Automacoes_DM"
+      tab === "Ingles"
     ) {
       return {};
     }
@@ -744,8 +739,7 @@ export function deserializeTabPayload(tab: SheetTabName, matrix: string[][]): un
 
     case "Instagram_Painel":
     case "Mestrado":
-    case "Ingles":
-    case "Automacoes_DM": {
+    case "Ingles": {
       return parseJsonSafe(rows[0]?.[1] ?? "{}", {});
     }
   }

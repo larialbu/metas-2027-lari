@@ -8,7 +8,6 @@ import {
   Home,
   Languages,
   Plane,
-  Send,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -16,7 +15,6 @@ import type { AreaIconName } from "@/config/areas";
 
 const ICON_MAP: Record<AreaIconName, LucideIcon> = {
   sparkles: Sparkles,
-  send: Send,
   "graduation-cap": GraduationCap,
   cpu: Cpu,
   "calendar-clock": CalendarClock,
