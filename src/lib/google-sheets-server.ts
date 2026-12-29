@@ -1,4 +1,5 @@
 import { google, type sheets_v4 } from "googleapis";
+import { createDefaultAutomacaoDmState } from "./automacao-dm-storage";
 import { createDefaultStudyProjects, createDefaultStudyTracks } from "./bbts-estudos-storage";
 import { generateInglesSchedule2027 } from "./content-calendar-storage";
 import { createDefaultContentIdeas } from "./content-ideas-storage";
@@ -387,7 +388,7 @@ export async function seedEmptyTabsInSheet(
     Fechamentos_Mes: {},
     Ideias_Conteudo: createDefaultContentIdeas(),
     Instagram_Painel: createDefaultInstagramState(),
-    Automacoes_DM: { rules: [], logs: [] },
+    Automacoes_DM: createDefaultAutomacaoDmState(),
     Financeiro_2024: [],
     Financeiro_2025: [],
     Financeiro_2026: [],

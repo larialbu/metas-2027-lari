@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Menu, RefreshCw } from "lucide-react";
 import { getAllAreas } from "@/config/areas";
 import {
   pullAllTabsFromSheet,
@@ -19,7 +19,19 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [isOpenMobile, setIsOpenMobile] = useState(false);
   const [syncBadge, setSyncBadge] = useState<string | null>(null);
+  const [isRefreshingAll, setIsRefreshingAll] = useState(false);
   const areas = getAllAreas();
+
+  async function handleGlobalRefreshFromSheet() {
+    setIsRefreshingAll(true);
+    setSyncBadge("puxando da planilha...");
+    const ok = await pullAllTabsFromSheet();
+    setSyncBadge(ok ? "planilha atualizada" : "erro ao puxar");
+    setIsRefreshingAll(false);
+    if (ok) {
+      setTimeout(() => setSyncBadge(null), 2500);
+    }
+  }
 
   useEffect(() => {
     if (pathname === "/login") return;
@@ -83,14 +95,29 @@ export function AppShell({ children }: AppShellProps) {
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.02em]">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#141923] font-mono text-[10px] font-bold text-white">
-              LA
-            </span>
-            <span>Metas 2027</span>
-            <span className="font-mono text-[10px] font-normal text-[#78808f]">
-              metas.laricode
-            </span>
+          <div className="flex flex-1 items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold tracking-[-0.02em]">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#141923] font-mono text-[10px] font-bold text-white">
+                LA
+              </span>
+              <span>Metas 2027</span>
+              <span className="font-mono text-[10px] font-normal text-[#78808f]">
+                metas.laricode
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleGlobalRefreshFromSheet()}
+              disabled={isRefreshingAll}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e4dfd4] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141923] transition-colors hover:border-[#2455ff] hover:text-[#2455ff] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 text-[#2455ff] ${isRefreshingAll ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>{isRefreshingAll ? "Atualizando..." : "Atualizar"}</span>
+            </button>
           </div>
         </header>
 
@@ -110,6 +137,20 @@ export function AppShell({ children }: AppShellProps) {
                     {syncBadge}
                   </span>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => void handleGlobalRefreshFromSheet()}
+                  disabled={isRefreshingAll}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e4dfd4] bg-white px-3 py-1 text-[11px] font-semibold text-[#141923] shadow-[0_1px_2px_rgba(20,25,35,0.03)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#2455ff] hover:text-[#2455ff] disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 text-[#2455ff] ${isRefreshingAll ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isRefreshingAll ? "Atualizando..." : "Atualizar da planilha"}
+                  </span>
+                </button>
                 <span className="rounded-full border border-[#e4dfd4] bg-white/80 px-2.5 py-0.5 text-[10px] text-[#525a69]">
                   {pathname === "/" ? "~/visao-geral" : `~${pathname}`}
                 </span>

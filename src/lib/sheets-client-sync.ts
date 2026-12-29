@@ -83,6 +83,16 @@ export function applyPulledTabsData(tabsData: Partial<Record<SheetTabName, unkno
       continue;
     }
 
+    if (tabKey === "Automacoes_DM") {
+      const dm = value as { rules?: unknown[]; logs?: unknown[] };
+      if (
+        (!Array.isArray(dm.rules) || dm.rules.length === 0) &&
+        (!Array.isArray(dm.logs) || dm.logs.length === 0)
+      ) {
+        continue;
+      }
+    }
+
     if (
       tabKey === "Financeiro_2024" ||
       tabKey === "Financeiro_2025" ||
@@ -93,7 +103,11 @@ export function applyPulledTabsData(tabsData: Partial<Record<SheetTabName, unkno
       try {
         const rawStore = window.localStorage.getItem("metas2027:financeiro:v1");
         const store = rawStore ? (JSON.parse(rawStore) as Record<string, unknown>) : {};
-        store[yearKey] = value;
+        store[yearKey] = {
+          year: Number(yearKey),
+          rows: value,
+          lastSyncedAt: new Date().toISOString(),
+        };
         window.localStorage.setItem("metas2027:financeiro:v1", JSON.stringify(store));
       } catch {
         // Ignore parse error

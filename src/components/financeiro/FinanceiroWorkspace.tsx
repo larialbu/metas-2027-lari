@@ -19,6 +19,7 @@ import {
   sumRowAnnual,
 } from "@/lib/financeiro-calc";
 import { loadFinanceiroYear, saveFinanceiroYear } from "@/lib/financeiro-storage";
+import { SHEETS_SYNCED_EVENT } from "@/lib/sheets-client-sync";
 import {
   FINANCEIRO_YEARS,
   type FinanceiroGroupKey,
@@ -49,6 +50,14 @@ export function FinanceiroWorkspace() {
   useEffect(() => {
     setSyncError(null);
     setYearData(loadFinanceiroYear(selectedYear));
+
+    const handleSynced = () => {
+      setYearData(loadFinanceiroYear(selectedYear));
+    };
+    window.addEventListener(SHEETS_SYNCED_EVENT, handleSynced);
+    return () => {
+      window.removeEventListener(SHEETS_SYNCED_EVENT, handleSynced);
+    };
   }, [selectedYear]);
 
   const balance = useMemo(() => computeYearBalance(yearData.rows), [yearData.rows]);
