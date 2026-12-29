@@ -5,6 +5,17 @@ import {
   parseGoogleSheetCsv,
   resolveMonthIndexFromTabName,
 } from "@/lib/financeiro-calc";
+import {
+  deserializeTabPayload,
+  ensureAllTabsExist,
+  getSheetsClient,
+  getSpreadsheetId,
+  isGoogleSheetsConfigured,
+  readTabMatrix,
+  serializeTabPayload,
+  writeTabMatrix,
+  type SheetTabName,
+} from "@/lib/google-sheets-server";
 import type { FinanceiroRow } from "@/types/financeiro";
 
 const SPREADSHEET_IDS: Record<string, string> = {
@@ -76,7 +87,33 @@ export async function GET(request: Request) {
     );
   }
 
+  const masterTab = `Financeiro_${yearParam}` as SheetTabName;
+
+  // 1. Try reading from the master spreadsheet ("Metas 2027 - Dados") first
+  if (isGoogleSheetsConfigured()) {
+    try {
+      const sheets = getSheetsClient();
+      const masterId = getSpreadsheetId();
+      const matrix = await readTabMatrix(sheets, masterId, masterTab);
+      if (matrix.length > 1) {
+        const rows = deserializeTabPayload(masterTab, matrix) as FinanceiroRow[];
+        if (rows.length > 0) {
+          return NextResponse.json({
+            year: Number(yearParam),
+            rows: ensureMestradoScholarship(rows, Number(yearParam)),
+            source: "master",
+            syncedAt: new Date().toISOString(),
+          });
+        }
+      }
+    } catch {
+      // Fallback to external CSV below
+    }
+  }
+
   try {
+    let rows: FinanceiroRow[];
+
     if (yearParam === "2026") {
       const response = await fetch(
         `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&gid=${SHEET_2026_GID}`,
@@ -94,20 +131,32 @@ export async function GET(request: Request) {
         );
       }
 
-      return NextResponse.json({
-        year: 2026,
-        rows: ensureMestradoScholarship(parseGoogleSheetCsv(bodyText), 2026),
-        syncedAt: new Date().toISOString(),
-      });
+      rows = ensureMestradoScholarship(parseGoogleSheetCsv(bodyText), 2026);
+    } else {
+      const yearNumber = Number(yearParam);
+      rows = ensureMestradoScholarship(
+        await fetchMultiTabYear(spreadsheetId, yearNumber),
+        yearNumber
+      );
     }
 
-    const rows = ensureMestradoScholarship(
-      await fetchMultiTabYear(spreadsheetId, Number(yearParam)),
-      Number(yearParam)
-    );
+    // Cache into the master spreadsheet ("Metas 2027 - Dados") if configured
+    if (isGoogleSheetsConfigured() && rows.length > 0) {
+      try {
+        const sheets = getSheetsClient();
+        const masterId = getSpreadsheetId();
+        await ensureAllTabsExist(sheets, masterId);
+        const matrix = serializeTabPayload(masterTab, rows);
+        await writeTabMatrix(sheets, masterId, masterTab, matrix);
+      } catch {
+        // Non-blocking cache write
+      }
+    }
+
     return NextResponse.json({
       year: Number(yearParam),
       rows,
+      source: "external",
       syncedAt: new Date().toISOString(),
     });
   } catch (err) {
@@ -115,13 +164,13 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Planilha privada ou sem permissão de leitura pública. Compartilhe como 'Qualquer pessoa com o link (Leitor)'.",
+            "Não foi possível ler as abas mensais. Verifique se a planilha está compartilhada como 'Qualquer pessoa com o link (Leitor)'.",
         },
         { status: 403 }
       );
     }
     return NextResponse.json(
-      { error: "Não foi possível consultar a planilha no momento." },
+      { error: "Erro de rede ao conectar com o Google Planilhas." },
       { status: 502 }
     );
   }

@@ -83,11 +83,17 @@ export function applyPulledTabsData(tabsData: Partial<Record<SheetTabName, unkno
       continue;
     }
 
-    if (tabKey === "Financeiro_2027") {
+    if (
+      tabKey === "Financeiro_2024" ||
+      tabKey === "Financeiro_2025" ||
+      tabKey === "Financeiro_2026" ||
+      tabKey === "Financeiro_2027"
+    ) {
+      const yearKey = tabKey.replace("Financeiro_", "");
       try {
         const rawStore = window.localStorage.getItem("metas2027:financeiro:v1");
         const store = rawStore ? (JSON.parse(rawStore) as Record<string, unknown>) : {};
-        store["2027"] = value;
+        store[yearKey] = value;
         window.localStorage.setItem("metas2027:financeiro:v1", JSON.stringify(store));
       } catch {
         // Ignore parse error

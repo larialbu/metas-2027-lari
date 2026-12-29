@@ -13,6 +13,9 @@ export const ALL_SHEET_TABS = [
   "Ideias_Conteudo",
   "Instagram_Painel",
   "Automacoes_DM",
+  "Financeiro_2024",
+  "Financeiro_2025",
+  "Financeiro_2026",
   "Financeiro_2027",
   "Projetos_Vendas",
   "GEG_Onboarding",
@@ -193,6 +196,9 @@ export function serializeTabPayload(
         ]),
       ];
     }
+    case "Financeiro_2024":
+    case "Financeiro_2025":
+    case "Financeiro_2026":
     case "Financeiro_2027": {
       const rows = Array.isArray(payload) ? payload : [];
       return [
@@ -382,6 +388,9 @@ export async function seedEmptyTabsInSheet(
     Ideias_Conteudo: createDefaultContentIdeas(),
     Instagram_Painel: createDefaultInstagramState(),
     Automacoes_DM: { rules: [], logs: [] },
+    Financeiro_2024: [],
+    Financeiro_2025: [],
+    Financeiro_2026: [],
     Financeiro_2027: createDefaultFinanceiroRows(2027),
     Projetos_Vendas: [],
     GEG_Onboarding: createDefaultGegChecklist(),
@@ -572,6 +581,9 @@ export function deserializeTabPayload(tab: SheetTabName, matrix: string[][]): un
         .filter(Boolean);
     }
 
+    case "Financeiro_2024":
+    case "Financeiro_2025":
+    case "Financeiro_2026":
     case "Financeiro_2027": {
       return rows
         .map((row, idx) => {
