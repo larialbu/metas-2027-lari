@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "impeccable": {
+      "commit": "775c2d8710b42e8006d744013edf6c4cbeedd09d",
+      "computedHash": "d62a3e1c2444b2a21e23bb47384fe38b615616cecafe6026aea2fb78f0b8ed1a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "sdd-architect": {
+      "commit": "eeeca7a31225220f64e81e3d3cd81ac617e88042",
+      "computedHash": "7d1567609127142f8fffa06f5f6381fe7a2272951662758e3ad3dd503a76b620",
+      "skillPath": "skills/beta/sdd-architect/SKILL.md",
+      "source": "larialbu/lari-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
