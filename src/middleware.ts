@@ -16,8 +16,12 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/instagram/webhook") ||
+    pathname.startsWith("/pwa-icon") ||
     pathname === "/login" ||
     pathname === "/icon.svg" ||
+    pathname === "/apple-icon" ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
     pathname === "/favicon.ico"
   ) {
     return NextResponse.next();
