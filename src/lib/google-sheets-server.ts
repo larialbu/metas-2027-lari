@@ -12,6 +12,7 @@ export const ALL_SHEET_TABS = [
   "Fechamentos_Mes",
   "Ideias_Conteudo",
   "Instagram_Painel",
+  "Automacoes_DM",
   "Financeiro_2027",
   "Projetos_Vendas",
   "GEG_Onboarding",
@@ -357,7 +358,8 @@ export function serializeTabPayload(
     }
     case "Instagram_Painel":
     case "Mestrado":
-    case "Ingles": {
+    case "Ingles":
+    case "Automacoes_DM": {
       return [
         ["key", "payloadJson"],
         ["state", JSON.stringify(payload ?? {})],
@@ -379,6 +381,7 @@ export async function seedEmptyTabsInSheet(
     Fechamentos_Mes: {},
     Ideias_Conteudo: createDefaultContentIdeas(),
     Instagram_Painel: createDefaultInstagramState(),
+    Automacoes_DM: { rules: [], logs: [] },
     Financeiro_2027: createDefaultFinanceiroRows(2027),
     Projetos_Vendas: [],
     GEG_Onboarding: createDefaultGegChecklist(),

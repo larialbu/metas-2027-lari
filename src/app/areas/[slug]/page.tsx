@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AptSetupWorkspace } from "@/components/apt-setup/AptSetupWorkspace";
 import { AreaPlaceholderView } from "@/components/AreaPlaceholderView";
+import { AutomacaoDmWorkspace } from "@/components/automacao-dm/AutomacaoDmWorkspace";
 import { BbtsWorkspace } from "@/components/bbts/BbtsWorkspace";
 import { ContentAreaWorkspace } from "@/components/content-calendar/ContentAreaWorkspace";
 import { EstudosWorkspace } from "@/components/estudos/EstudosWorkspace";
@@ -25,6 +26,10 @@ export default async function AreaPage({ params }: AreaPageProps) {
 
   if (area.slug === "criar-conteudo-grana") {
     return <ContentAreaWorkspace area={area} />;
+  }
+
+  if (area.slug === "automacao-dm") {
+    return <AutomacaoDmWorkspace area={area} />;
   }
 
   if (area.slug === "geg") {
