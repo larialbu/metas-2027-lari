@@ -200,6 +200,24 @@ export function findMatchingRule(
   return null;
 }
 
+/** Interpolates {{username}} and {{link}} placeholders in a DM message. */
+export function formatDmMessage(
+  rule: Pick<DmAutomationRule, "dmMessage" | "buttonLabel" | "buttonUrl">,
+  username: string
+): string {
+  const cleanHandle = username.trim().startsWith("@")
+    ? username.trim()
+    : `@${username.trim() || "visitante"}`;
+  let text = rule.dmMessage
+    .replace(/\{\{username\}\}/gi, cleanHandle)
+    .replace(/\{\{link\}\}/gi, rule.buttonUrl || "");
+
+  if (rule.buttonUrl && !rule.dmMessage.toLowerCase().includes("{{link}}")) {
+    text = `${text}\n\n${rule.buttonLabel || "Acessar"}: ${rule.buttonUrl}`;
+  }
+  return text.trim();
+}
+
 export function simulateDmTrigger(
   state: AutomacaoDmState,
   username: string,
@@ -221,7 +239,7 @@ export function simulateDmTrigger(
     ruleName: matched.name,
     username: cleanHandle,
     commentText: commentText.trim(),
-    sentMessage: matched.dmMessage,
+    sentMessage: formatDmMessage(matched, cleanHandle),
     buttonUrl: matched.buttonUrl,
     mode: "simulacao",
     deliveryStatus: "enviado",

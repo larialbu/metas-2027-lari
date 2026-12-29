@@ -870,6 +870,9 @@ export function AutomacaoDmWorkspace({ area }: AutomacaoDmWorkspaceProps) {
                 <label htmlFor="dm-message" className="block text-xs font-medium text-[#141923]">
                   Mensagem da DM
                 </label>
+                <p className="mt-0.5 font-mono text-[10px] text-[#78808f]">
+                  Você pode usar {"{{username}}"} e {"{{link}}"} no texto.
+                </p>
                 <textarea
                   id="dm-message"
                   rows={3}
